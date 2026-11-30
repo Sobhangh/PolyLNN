@@ -187,15 +187,18 @@ class SparsePolyNeuron(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if x.dim() != 2:
             raise ValueError(f"Expected x to be shape [batch, in_features], got {tuple(x.shape)}")
-        x = x.to(dtype=self.input_weights.dtype)
+        compute_dtype = torch.float32 if self.compute_dtype == torch.float16 else self.compute_dtype
+        x = x.to(dtype=compute_dtype)
 
         selected_idx = self.selected_indices.to(x.device)
         selected_x = x[:, selected_idx]
-        selected_w = self.input_weights[selected_idx]
+        selected_w = self.input_weights[selected_idx].to(dtype=compute_dtype)
         weighted_inputs = selected_x * selected_w.view(1, -1)
 
         monomial_terms = self._all_monomials(weighted_inputs)
-        z = torch.sum(monomial_terms * self.monomial_coeffs.view(1, -1), dim=1) + self.bias
+        coeffs = self.monomial_coeffs.to(dtype=compute_dtype)
+        bias = self.bias.to(dtype=compute_dtype)
+        z = torch.sum(monomial_terms * coeffs.view(1, -1), dim=1) + bias
 
         if self.activation_name == "sigmoid":
             return torch.sigmoid(z)
@@ -287,11 +290,13 @@ class FullPolyLayer(nn.Module):
         selected_x = x.unsqueeze(1).expand(-1, self.out_features, -1).gather(
             2, selected_idx.unsqueeze(0).expand(x.size(0), -1, -1)
         )
-        selected_w = self.input_weights.gather(1, selected_idx)
+        selected_w = self.input_weights.gather(1, selected_idx).to(dtype=x.dtype)
         weighted_inputs = selected_x * selected_w.unsqueeze(0)
 
         monomial_terms = self._all_monomials_matrix(weighted_inputs)
-        z = torch.sum(monomial_terms * self.monomial_coeffs.view(1, self.out_features, -1), dim=2) + self.bias.view(1, -1)
+        coeffs = self.monomial_coeffs.to(dtype=x.dtype)
+        bias = self.bias.to(dtype=x.dtype)
+        z = torch.sum(monomial_terms * coeffs.view(1, self.out_features, -1), dim=2) + bias.view(1, -1)
         return z
 
     def _forward_cuda_kernel(self, x: torch.Tensor) -> torch.Tensor:
@@ -301,7 +306,8 @@ class FullPolyLayer(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if x.dim() != 2:
             raise ValueError(f"Expected x to be shape [batch, in_features], got {tuple(x.shape)}")
-        x = x.to(dtype=self.input_weights.dtype)
+        compute_dtype = torch.float32 if self.compute_dtype == torch.float16 else self.compute_dtype
+        x = x.to(dtype=compute_dtype)
 
         if x.is_cuda:
             z = self._forward_cuda_kernel(x)
@@ -496,7 +502,8 @@ class FullPolyConv2d(nn.Module):
         return terms
 
     def _forward_vectorized(self, x: torch.Tensor) -> torch.Tensor:
-        x = x.to(dtype=self.input_weights.dtype)
+        compute_dtype = torch.float32 if self.compute_dtype == torch.float16 else self.compute_dtype
+        x = x.to(dtype=compute_dtype)
         batch_size, in_channels, height, width = x.shape
 
         padded = nn.functional.pad(x, (self.padding, self.padding, self.padding, self.padding))
@@ -520,14 +527,15 @@ class FullPolyConv2d(nn.Module):
         sampled = sampled.permute(0, 2, 1, 3, 4)
         # [batch, out_channels, positions, num_leaves, num_inputs_per_leaf]
 
-        selected_weights = self.input_weights.to(x.device).view(
+        selected_weights = self.input_weights.to(x.device, dtype=compute_dtype).view(
             1, self.out_channels, 1, self.num_leaves, self.num_inputs_per_leaf
         )
         weighted_inputs = sampled * selected_weights
         monomial_terms = self._all_monomials(weighted_inputs)
 
         leaf_scores = torch.sum(
-            monomial_terms * self.monomial_coeffs.view(1, self.out_channels, 1, self.num_leaves, -1),
+            monomial_terms
+            * self.monomial_coeffs.to(dtype=compute_dtype).view(1, self.out_channels, 1, self.num_leaves, -1),
             dim=-1,
         )
         leaf_outputs = self._apply_activation(leaf_scores)
@@ -536,7 +544,7 @@ class FullPolyConv2d(nn.Module):
         coeff_offset = 0
         while tree_values.shape[-1] > 1:
             num_groups = tree_values.shape[-1] // self.branch_count
-            coeff_block = self.tree_weights[:, coeff_offset: coeff_offset + num_groups, :]
+            coeff_block = self.tree_weights[:, coeff_offset: coeff_offset + num_groups, :].to(dtype=compute_dtype)
             grouped = tree_values.reshape(batch_size, self.out_channels, positions, num_groups, self.branch_count)
             grouped_monomials = self._all_monomials(grouped)
             coeff = coeff_block.unsqueeze(0).unsqueeze(2)
@@ -551,7 +559,8 @@ class FullPolyConv2d(nn.Module):
         if ext is None:
             return self._forward_vectorized(x)
 
-        x = x.to(dtype=self.input_weights.dtype)
+        compute_dtype = torch.float32 if self.compute_dtype == torch.float16 else self.compute_dtype
+        x = x.to(dtype=compute_dtype)
 
         batch_size, in_channels, height, width = x.shape
         padded = nn.functional.pad(x, (self.padding, self.padding, self.padding, self.padding))
@@ -573,14 +582,15 @@ class FullPolyConv2d(nn.Module):
         sampled = ext.gather_windows(flat_windows, flat_idx)
         # [batch, out_channels, positions, num_leaves, num_inputs_per_leaf]
 
-        selected_weights = self.input_weights.to(x.device).view(
+        selected_weights = self.input_weights.to(x.device, dtype=compute_dtype).view(
             1, self.out_channels, 1, self.num_leaves, self.num_inputs_per_leaf
         )
         weighted_inputs = sampled * selected_weights
         monomial_terms = self._all_monomials(weighted_inputs)
 
         leaf_scores = torch.sum(
-            monomial_terms * self.monomial_coeffs.view(1, self.out_channels, 1, self.num_leaves, -1),
+            monomial_terms
+            * self.monomial_coeffs.to(dtype=compute_dtype).view(1, self.out_channels, 1, self.num_leaves, -1),
             dim=-1,
         )
         leaf_outputs = self._apply_activation(leaf_scores)
@@ -589,7 +599,7 @@ class FullPolyConv2d(nn.Module):
         coeff_offset = 0
         while tree_values.shape[-1] > 1:
             num_groups = tree_values.shape[-1] // self.branch_count
-            coeff_block = self.tree_weights[:, coeff_offset: coeff_offset + num_groups, :]
+            coeff_block = self.tree_weights[:, coeff_offset: coeff_offset + num_groups, :].to(dtype=compute_dtype)
             grouped = tree_values.reshape(batch_size, self.out_channels, positions, num_groups, self.branch_count)
             grouped_monomials = self._all_monomials(grouped)
             coeff = coeff_block.unsqueeze(0).unsqueeze(2)
@@ -744,7 +754,7 @@ class SparsePolynomialNetwork(nn.Module):
         x = x.to(dtype=self.compute_dtype)
         for layer in self.layers:
             x = layer(x)
-        logits = self.output_head(x)
+        logits = self.output_head(x.to(dtype=self.output_head.weight.dtype)).float()
         if self.output_activation == "sigmoid":
             return torch.sigmoid(logits)
         if self.output_activation == "softmax":
@@ -820,7 +830,7 @@ class FullPolyNetwork(nn.Module):
         x = x.to(dtype=self.compute_dtype)
         for layer in self.layers:
             x = layer(x)
-        logits = self.output_head(x)
+        logits = self.output_head(x.to(dtype=self.output_head.weight.dtype)).float()
         if self.output_activation == "sigmoid":
             return torch.sigmoid(logits)
         if self.output_activation == "softmax":
@@ -960,7 +970,7 @@ class ConvPolyNetwork(nn.Module):
         x = x.reshape(x.size(0), -1)
         x = self.poly_fc1(x)
         x = self.poly_fc2(x)
-        logits = self.output_head(x)
+        logits = self.output_head(x.to(dtype=self.output_head.weight.dtype)).float()
 
         if self.output_activation == "sigmoid":
             return torch.sigmoid(logits)
@@ -1084,7 +1094,8 @@ class ExampleTrainer:
                 yb = yb.to(device)
                 optimizer.zero_grad()
                 probs = model(xb)
-                loss = criterion(torch.log(probs.clamp_min(1e-8)), yb) + model.regularization_loss()
+                log_probs = torch.log(probs.float().clamp_min(1e-7))
+                loss = criterion(log_probs, yb) + model.regularization_loss().float()
                 loss.backward()
                 optimizer.step()
                 model.replace_negative_inputs(init_mean=1.0, init_std=0.05)
@@ -1154,7 +1165,8 @@ class ExampleTrainer:
                 yb = yb.to(device)
                 optimizer.zero_grad()
                 probs = model(xb)
-                loss = criterion(torch.log(probs.clamp_min(1e-8)), yb) #+ model.regularization_loss()
+                log_probs = torch.log(probs.float().clamp_min(1e-7))
+                loss = criterion(log_probs, yb) #+ model.regularization_loss().float()
                 loss.backward()
                 optimizer.step()
                 model.replace_negative_inputs(init_mean=1.0, init_std=0.05)
