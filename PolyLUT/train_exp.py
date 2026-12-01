@@ -21,14 +21,14 @@ from polylut.conv_exp import ConvPolyLUTExpNet
 
 CONFIGS: Dict[str, Dict[str, float]] = {
     "default": {
-        "base_channels": 12,
+        "base_channels": 52,
         "input_percent": 0.2,
-        "branch_count": 2,
+        "branch_count": 6,
         "conv_depth": 1,
-        "max_selected_features": 4,
+        "max_selected_features": 8,
         "batch_size": 64,
-        "epochs": 30,
-        "learning_rate": 2e-3,
+        "epochs": 100,
+        "learning_rate": 5e-3,
         "weight_decay": 0.0,
         "seed": 984237,
     }
@@ -93,9 +93,10 @@ def train(model: nn.Module, train_cfg: Dict[str, float], options: Dict[str, obje
         betas=(0.5, 0.999),
         weight_decay=float(train_cfg["weight_decay"]),
     )
+    steps = len(train_loader)
     scheduler = optim.lr_scheduler.CosineAnnealingWarmRestarts(
         optimizer,
-        T_0=max(1, len(train_loader)) * 10,
+        T_0=max(1, steps) * 100,
         T_mult=1,
     )
     criterion = nn.CrossEntropyLoss()
@@ -157,7 +158,7 @@ def build_model(cfg: Dict[str, float]) -> nn.Module:
         branch_count=int(cfg["branch_count"]),
         conv_depth=int(cfg["conv_depth"]),
         max_selected_features=int(cfg["max_selected_features"]),
-        activation="sigmoid",
+        activation="hardtanh",
     )
 
 
