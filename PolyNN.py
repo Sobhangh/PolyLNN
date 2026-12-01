@@ -143,7 +143,7 @@ class SparsePolyNeuron(nn.Module):
         self,
         in_features: int,
         input_percent: float,
-        activation: Optional[str] = "sigmoid",
+        activation: Optional[str] = "hardtanh",
         max_selected_features: int = 8,
         coefficient_init: str = "linear",
         float_bits: int = 32,
@@ -154,7 +154,7 @@ class SparsePolyNeuron(nn.Module):
         self.max_selected_features = max(1, int(max_selected_features))
         self.num_selected = max(1, int(round(self.input_percent * self.in_features)))
         self.num_selected = min(self.num_selected, self.in_features, self.max_selected_features)
-        self.activation_name = activation or "sigmoid"
+        self.activation_name = activation or "hardtanh"
         self.float_bits = _normalize_float_bits(float_bits)
         self.compute_dtype = _dtype_from_bits(self.float_bits)
 
@@ -208,6 +208,8 @@ class SparsePolyNeuron(nn.Module):
             return z
         if self.activation_name == "tanh":
             return torch.tanh(z)
+        if self.activation_name == "hardtanh":
+            return torch.nn.functional.hardtanh(z)
         raise ValueError(f"Unsupported activation: {self.activation_name}")
 
     def l1_regularization(self, lambda_value: float) -> torch.Tensor:
@@ -246,7 +248,7 @@ class FullPolyLayer(nn.Module):
         in_features: int,
         out_features: int,
         input_percent: float,
-        activation: str = "sigmoid",
+        activation: str = "hardtanh",
         max_selected_features: int = 8,
         coefficient_init: str = "linear",
         float_bits: int = 32,
@@ -258,7 +260,7 @@ class FullPolyLayer(nn.Module):
         self.max_selected_features = max(1, int(max_selected_features))
         self.num_selected = max(1, int(round(self.input_percent * self.in_features)))
         self.num_selected = min(self.num_selected, self.in_features, self.max_selected_features)
-        self.activation_name = activation or "sigmoid"
+        self.activation_name = activation or "hardtanh"
         self.float_bits = _normalize_float_bits(float_bits)
         self.compute_dtype = _dtype_from_bits(self.float_bits)
 
@@ -322,6 +324,8 @@ class FullPolyLayer(nn.Module):
             return z
         if self.activation_name == "tanh":
             return torch.tanh(z)
+        if self.activation_name == "hardtanh":
+            return torch.nn.functional.hardtanh(z)
         raise ValueError(f"Unsupported activation: {self.activation_name}")
 
     def l1_regularization(self, lambda_value: float) -> torch.Tensor:
@@ -385,7 +389,7 @@ class FullPolyConv2d(nn.Module):
         depth: int = 2,
         group_size: int = 1,
         group_mode: str = "ordered",
-        activation: str = "sigmoid",
+        activation: str = "hardtanh",
         max_selected_features: int = 8,
         coefficient_init: str = "random",
         float_bits: int = 32,
@@ -401,7 +405,7 @@ class FullPolyConv2d(nn.Module):
         self.depth = int(depth)
         self.group_size = max(1, int(group_size))
         self.group_mode = group_mode
-        self.activation_name = activation or "sigmoid"
+        self.activation_name = activation or "hardtanh"
         self.max_selected_features = max(1, int(max_selected_features))
         self.float_bits = _normalize_float_bits(float_bits)
         self.compute_dtype = _dtype_from_bits(self.float_bits)
@@ -630,6 +634,8 @@ class FullPolyConv2d(nn.Module):
             return x
         if self.activation_name == "tanh":
             return torch.tanh(x)
+        if self.activation_name == "hardtanh":
+            return torch.nn.functional.hardtanh(x)
         raise ValueError(f"Unsupported activation: {self.activation_name}")
 
     def l1_regularization(self, lambda_value: float) -> torch.Tensor:
@@ -668,7 +674,7 @@ class SparsePolyLayer(nn.Module):
         in_features: int,
         out_features: int,
         input_percent: float,
-        activation: str = "sigmoid",
+        activation: str = "hardtanh",
         max_selected_features: int = 8,
         coefficient_init: str = "linear",
         float_bits: int = 32,
@@ -711,7 +717,7 @@ class SparsePolynomialNetwork(nn.Module):
         hidden_layers: Iterable[int],
         output_dim: int = 1,
         input_percent: float = 0.3,
-        hidden_activation: str = "sigmoid",
+        hidden_activation: str = "hardtanh",
         output_activation: Optional[str] = "sigmoid",
         l1_lambda: float = 1e-4,
         max_selected_features: int = 10,
@@ -763,6 +769,8 @@ class SparsePolynomialNetwork(nn.Module):
             return logits
         if self.output_activation == "tanh":
             return torch.tanh(logits)
+        if self.output_activation == "hardtanh":
+            return torch.nn.functional.hardtanh(logits)
         raise ValueError(f"Unsupported output activation: {self.output_activation}")
 
     def regularization_loss(self) -> torch.Tensor:
@@ -787,7 +795,7 @@ class FullPolyNetwork(nn.Module):
         hidden_layers: Iterable[int],
         output_dim: int = 1,
         input_percent: float = 0.3,
-        hidden_activation: str = "sigmoid",
+        hidden_activation: str = "hardtanh",
         output_activation: Optional[str] = "sigmoid",
         l1_lambda: float = 1e-4,
         max_selected_features: int = 8,
@@ -839,6 +847,8 @@ class FullPolyNetwork(nn.Module):
             return logits
         if self.output_activation == "tanh":
             return torch.tanh(logits)
+        if self.output_activation == "hardtanh":
+            return torch.nn.functional.hardtanh(logits)
         raise ValueError(f"Unsupported output activation: {self.output_activation}")
 
     def regularization_loss(self) -> torch.Tensor:
@@ -865,7 +875,7 @@ class ConvPolyNetwork(nn.Module):
         input_percent: float = 0.2,
         branch_count: int = 6,
         conv_depth: int = 2,
-        hidden_activation: str = "sigmoid",
+        hidden_activation: str = "hardtanh",
         output_activation: str = "softmax",
         l1_lambda: float = 1e-5,
         max_selected_features: int = 8,
@@ -980,6 +990,8 @@ class ConvPolyNetwork(nn.Module):
             return logits
         if self.output_activation == "tanh":
             return torch.tanh(logits)
+        if self.output_activation == "hardtanh":
+            return torch.nn.functional.hardtanh(logits)
         raise ValueError(f"Unsupported output activation: {self.output_activation}")
 
     def regularization_loss(self) -> torch.Tensor:
@@ -1075,7 +1087,7 @@ class ExampleTrainer:
             hidden_layers=[128, 128, 128],
             output_dim=10,
             input_percent=0.2,
-            hidden_activation="sigmoid",
+            hidden_activation="hardtanh",
             output_activation="softmax",
             l1_lambda=1e-5,
             float_bits=float_bits,
@@ -1116,12 +1128,12 @@ class ExampleTrainer:
 
     @staticmethod
     def run_cifar10_conv_demo(
-        k: int = 52,
+        k: int = 52, #52 for the f32 type is 70GB gpu
         epochs: int = 100,
         batch_size: int = 64,
         train_limit: Optional[int] = None,
         test_limit: Optional[int] = None,
-        float_bits: int = 16,
+        float_bits: int = 32,
         replacement_threshold: float = 0.2,
     ) -> None:
         train_loader, test_loader = ExampleTrainer.make_cifar10_loaders(
@@ -1143,7 +1155,7 @@ class ExampleTrainer:
             input_percent=0.2,
             branch_count=6,
             conv_depth=1,
-            hidden_activation="sigmoid",
+            hidden_activation="hardtanh",
             output_activation="softmax",
             l1_lambda=1e-5,
             max_selected_features=8,
