@@ -40,6 +40,9 @@ from .verilog import (
 )
 from .bench import generate_lut_bench, generate_lut_input_string, sort_to_bench
 
+
+EXP_TERM_KEEP_RATIO = 0.75
+
 # TODO: Create a container module which performs this function.
 # Generate all truth tables for NEQs for a given nn.Module()
 def generate_truth_tables(model: nn.Module, verbose: bool = False) -> None:
@@ -452,11 +455,13 @@ def InputTerms(fan_in, degree):
     # Current active mode: exponential terms with random 50% masking.
     # Uses reservoir sampling over streamed combinations so the full list
     # is never materialized in memory.
+    keep_ratio = float(EXP_TERM_KEEP_RATIO)
+    keep_ratio = max(0.0, min(1.0, keep_ratio))
     total_terms = (1 << fan_in) - 1
     if total_terms <= 0:
         return []
 
-    keep_count = max(1, total_terms // 2)
+    keep_count = max(1, int(round(total_terms * keep_ratio)))
     reservoir = []
     flat_idx = 0
 

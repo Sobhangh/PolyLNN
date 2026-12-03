@@ -5,13 +5,18 @@ import torch
 import torch.nn as nn
 
 
+EXP_TERM_KEEP_RATIO = 0.75
+
+
 def _input_terms(fan_in: int):
     """Exponential terms with random 50% masking via streaming reservoir sampling."""
+    keep_ratio = float(EXP_TERM_KEEP_RATIO)
+    keep_ratio = max(0.0, min(1.0, keep_ratio))
     total_terms = (1 << fan_in) - 1
     if total_terms <= 0:
         return []
 
-    keep_count = max(1, total_terms // 2)
+    keep_count = max(1, int(round(total_terms * keep_ratio)))
     reservoir = []
     flat_idx = 0
 

@@ -21,11 +21,11 @@ from polylut.conv_exp import ConvPolyLUTExpNet
 
 CONFIGS: Dict[str, Dict[str, float]] = {
     "default": {
-        "base_channels": 52,
+        "base_channels": 128,
         "input_percent": 0.2,
-        "branch_count": 6,
+        "branch_count": 4,
         "conv_depth": 1,
-        "max_selected_features": 8,
+        "max_selected_features": 5,
         "batch_size": 64,
         "epochs": 100,
         "learning_rate": 5e-3,
