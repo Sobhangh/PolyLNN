@@ -51,8 +51,8 @@ def make_cifar10_loaders(batch_size: int, train_limit: Optional[int], test_limit
         ]
     )
 
-    train_ds = datasets.CIFAR10(root="cifar10_data", train=True, download=True, transform=transform)
-    test_ds = datasets.CIFAR10(root="cifar10_data", train=False, download=True, transform=transform)
+    train_ds = datasets.CIFAR10(root="data", train=True, download=True, transform=transform)
+    test_ds = datasets.CIFAR10(root="data", train=False, download=True, transform=transform)
 
     if train_limit is not None:
         train_ds = Subset(train_ds, list(range(train_limit)))

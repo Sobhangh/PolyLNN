@@ -449,9 +449,9 @@ class SparseLinearNeq(nn.Module):
 
 
 def InputTerms(fan_in, degree):
-    # PolyLNN-style basis: all non-empty subsets, each input appearing at most once.
-    # This yields an exponential number of monomials: 2^fan_in - 1.
-    return list(
+    # Current active mode: exponential terms with random 50% masking.
+    # Keeps at least one term to avoid empty polynomial basis.
+    all_terms = list(
         itertools.chain(
             *[
                 list(itertools.combinations(range(fan_in), d + 1))
@@ -459,6 +459,33 @@ def InputTerms(fan_in, degree):
             ]
         )
     )
+    if len(all_terms) <= 1:
+        return all_terms
+
+    keep_count = max(1, len(all_terms) // 2)
+    perm = torch.randperm(len(all_terms)).tolist()
+    selected_idx = sorted(perm[:keep_count])
+    return [all_terms[i] for i in selected_idx]
+
+    # Exponential-all version (previous current implementation):
+    # return list(
+    #     itertools.chain(
+    #         *[
+    #             list(itertools.combinations(range(fan_in), d + 1))
+    #             for d in range(fan_in)
+    #         ]
+    #     )
+    # )
+
+    # Original PolyLUT version (up to degree, with replacement):
+    # return list(
+    #     itertools.chain(
+    #         *[
+    #             list(itertools.combinations_with_replacement(range(fan_in), d + 1))
+    #             for d in range(degree)
+    #         ]
+    #     )
+    # )
 
 
 def PolyMask(fan_in, degree, terms):
