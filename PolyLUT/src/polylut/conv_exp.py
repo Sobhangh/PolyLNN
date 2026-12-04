@@ -8,30 +8,30 @@ import torch.nn as nn
 EXP_TERM_KEEP_RATIO = 0.75
 
 
-def _input_terms(fan_in: int):
-    """Exponential terms with random 50% masking via streaming reservoir sampling."""
-    keep_ratio = float(EXP_TERM_KEEP_RATIO)
-    keep_ratio = max(0.0, min(1.0, keep_ratio))
-    total_terms = (1 << fan_in) - 1
-    if total_terms <= 0:
-        return []
+def _input_terms(fan_in: int, degree=7):
+    """Exponential terms with random EXP_TERM_KEEP_RATIO% masking via streaming reservoir sampling."""
+    # keep_ratio = float(EXP_TERM_KEEP_RATIO)
+    # keep_ratio = max(0.0, min(1.0, keep_ratio))
+    # total_terms = (1 << fan_in) - 1
+    # if total_terms <= 0:
+    #     return []
 
-    keep_count = max(1, int(round(total_terms * keep_ratio)))
-    reservoir = []
-    flat_idx = 0
+    # keep_count = max(1, int(round(total_terms * keep_ratio)))
+    # reservoir = []
+    # flat_idx = 0
 
-    for d in range(fan_in):
-        for term in itertools.combinations(range(fan_in), d + 1):
-            if len(reservoir) < keep_count:
-                reservoir.append((flat_idx, term))
-            else:
-                j = int(torch.randint(0, flat_idx + 1, (1,)).item())
-                if j < keep_count:
-                    reservoir[j] = (flat_idx, term)
-            flat_idx += 1
+    # for d in range(fan_in):
+    #     for term in itertools.combinations(range(fan_in), d + 1):
+    #         if len(reservoir) < keep_count:
+    #             reservoir.append((flat_idx, term))
+    #         else:
+    #             j = int(torch.randint(0, flat_idx + 1, (1,)).item())
+    #             if j < keep_count:
+    #                 reservoir[j] = (flat_idx, term)
+    #         flat_idx += 1
 
-    reservoir.sort(key=lambda x: x[0])
-    return [term for _, term in reservoir]
+    # reservoir.sort(key=lambda x: x[0])
+    # return [term for _, term in reservoir]
 
     # Exponential-all version:
     # return list(
@@ -40,15 +40,15 @@ def _input_terms(fan_in: int):
     #     )
     # )
 
-    # Original PolyLUT version (up to degree, with replacement):
-    # return list(
-    #     itertools.chain(
-    #         *[
-    #             list(itertools.combinations_with_replacement(range(fan_in), d + 1))
-    #             for d in range(degree)
-    #         ]
-    #     )
-    # )
+    ##Original PolyLUT version (up to degree, with replacement):
+    return list(
+        itertools.chain(
+            *[
+                list(itertools.combinations_with_replacement(range(fan_in), d + 1))
+                for d in range(degree)
+            ]
+        )
+    )
 
 
 def _poly_mask(fan_in: int, terms):
